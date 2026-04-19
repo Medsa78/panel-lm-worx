@@ -402,7 +402,8 @@ footer{padding:11px 28px;border-top:1px solid var(--bo);background:var(--b3);
         <div class="ct"><span class="ct-t">Ranking comerciales WORX</span><span class="bx">YTD 2026 vs 2025 · Click para detalle</span></div>
         <div style="overflow:auto;max-height:400px">
           <table><thead><tr>
-            <th>#</th><th>Comercial</th><th class="r">Total YTD €</th><th class="r">LM YTD €</th><th class="r">Δ vs 2025</th>
+            <th>#</th><th>Comercial</th><th class="r">Sell In YTD €</th><th class="r">Δ SI</th>
+            <th class="r">Sell Out YTD €</th><th class="r">Δ SO</th><th class="r">Tiendas</th>
           </tr></thead><tbody id="vend-body"></tbody></table>
         </div>
       </div>
@@ -414,7 +415,7 @@ footer{padding:11px 28px;border-top:1px solid var(--bo);background:var(--b3);
     <div class="back-btn" onclick="selectCial('all')">← Volver al ranking</div>
     <div class="vend-name-big" id="vend-detail-name">—</div>
     <div class="kpis">
-      <div class="kpi o1"><div class="kpi-l">Total YTD 2026</div><div class="kpi-v" id="vd-k1">—</div><div class="kpi-d" id="vd-k1d">—</div></div>
+      <div class="kpi o1"><div class="kpi-l">Sell In YTD 2026</div><div class="kpi-v" id="vd-k1">—</div><div class="kpi-d" id="vd-k1d">—</div></div>
       <div class="kpi o2"><div class="kpi-l">LM Sell In YTD 2026</div><div class="kpi-v" id="vd-k2">—</div><div class="kpi-d" id="vd-k2d">—</div></div>
       <div class="kpi o3"><div class="kpi-l">LM Sell Out YTD 2026</div><div class="kpi-v" id="vd-k3">—</div><div class="kpi-d" id="vd-k3d">—</div></div>
       <div class="kpi o4"><div class="kpi-l">Stock en sus tiendas</div><div class="kpi-v" id="vd-k4">—</div><div class="kpi-d" id="vd-k4d">—</div></div>
@@ -920,8 +921,9 @@ function setTienda(el){
 
 // ── VENDEDORES ─────────────────────────────────────────────────────────────
 function rVendedores(){
-  const d=filALL().filter(r=>r.ANO===CUR_YR&&r.MES<=MAX_MES);
-  const dp=filALL().filter(r=>r.ANO===PREV_YR&&r.MES<=MAX_MES);
+  // Ranking uses SI (LM sell in) only — commercial focus
+  const d=filSI().filter(r=>r.ANO===CUR_YR&&r.MES<=MAX_MES);
+  const dp=filSI().filter(r=>r.ANO===PREV_YR&&r.MES<=MAX_MES);
 
   if(activeCial!=='all'){
     rVendedorDetalle(activeCial);
@@ -933,26 +935,37 @@ function rVendedores(){
   const vm={},vmP={};
   d.forEach(r=>{vm[r.CIAL]=(vm[r.CIAL]||0)+r.EUR;});
   dp.forEach(r=>{vmP[r.CIAL]=(vmP[r.CIAL]||0)+r.EUR;});
-  const vends=Object.entries(vm).filter(([k])=>k!=='NO APLICA'&&k!=='0').sort((a,b)=>b[1]-a[1]);
+  const vends=Object.entries(vm).filter(([k])=>k&&k!=='NO APLICA'&&k!=='0').sort((a,b)=>b[1]-a[1]);
   const mx=vends[0]?.[1]||1;
+
+  // SO by CIAL
+  const soV={},soVP={};
+  SO.forEach(r=>{soV[r.CIAL]=(soV[r.CIAL]||0)+r.EUR26; soVP[r.CIAL]=(soVP[r.CIAL]||0)+r.EUR25;});
+
   document.getElementById('vend-body').innerHTML=vends.map(([v,eur],i)=>{
-    const lmEur=sumE(filSI({cial:v}).filter(r=>r.ANO===CUR_YR&&r.MES<=MAX_MES));
     const dlt=db(eur,vmP[v]||0);
+    const soEur=soV[v]||0, soEurP=soVP[v]||0;
+    const dso=db(soEur,soEurP);
+    const tiendas=new Set(d.filter(r=>r.CIAL===v).map(r=>r.TIENDA)).size;
     return`<tr style="cursor:pointer" onclick="selectCial('${v.replace(/'/g,"\\'")}')">
       <td><span class="rn ${i<3?'top':''}">${i+1}</span></td>
       <td>${v} <span style="font-size:9px;color:var(--or3)">(ver detalle ↗)</span>
         <div class="mw"><div class="mb" style="width:${Math.round(eur/mx*100)}%"></div></div></td>
       <td class="r">${fmtK(eur)}€</td>
-      <td class="r">${fmtK(lmEur)}€</td>
-      <td class="r">${bh(dlt)}</td></tr>`;
+      <td class="r">${bh(dlt)}</td>
+      <td class="r">${fmtK(soEur)}€</td>
+      <td class="r">${bh(dso)}</td>
+      <td class="r" style="color:var(--mu)">${tiendas}</td>
+    </tr>`;
   }).join('');
 
+  // Mensual SI top 6
   dc('cVendMens');
   const ctx=document.getElementById('cVendMens')?.getContext('2d');
   const top6=vends.slice(0,6).map(([v])=>v);
   if(ctx)CH['cVendMens']=new Chart(ctx,{type:'line',data:{labels:ML,datasets:top6.map((v,i)=>({
     label:v.split(' ')[0],
-    data:Array.from({length:12},(_,m)=>sumE(ALL.filter(r=>r.CIAL===v&&r.ANO===CUR_YR&&r.MES===m+1))),
+    data:Array.from({length:12},(_,m)=>sumE(SI.filter(r=>r.CIAL===v&&r.ANO===CUR_YR&&r.MES===m+1))),
     borderColor:PAL[i%PAL.length],backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:1.5
   }))},options:{responsive:true,plugins:{legend:{labels:lbl.labels}},scales:{x:{...gx},y:{...gx,ticks:{...gx.ticks,callback:v=>`${fmtK(v)}€`}}}}});
 }
@@ -968,50 +981,80 @@ function rVendedorDetalle(cial){
   document.getElementById('vend-detail').style.display='block';
   document.getElementById('vend-detail-name').textContent=cial;
 
-  const dCur=ALL.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES<=MAX_MES);
-  const dPrev=ALL.filter(r=>r.CIAL===cial&&r.ANO===PREV_YR&&r.MES<=MAX_MES);
-  const lmCur=SI.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES<=MAX_MES);
-  const lmPrev=SI.filter(r=>r.CIAL===cial&&r.ANO===PREV_YR&&r.MES<=MAX_MES);
-  const tCur=sumE(dCur),tPrev=sumE(dPrev);
-  const lmEur=sumE(lmCur),lmEurP=sumE(lmPrev);
-  const dt=db(tCur,tPrev),dlm=db(lmEur,lmEurP);
+  // SI = sell in LM (this dataset)
+  const siCur=SI.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES<=MAX_MES);
+  const siPrev=SI.filter(r=>r.CIAL===cial&&r.ANO===PREV_YR&&r.MES<=MAX_MES);
+  // SO = sell out
+  const soCur=SO.filter(r=>r.CIAL===cial);
+  const siEur=sumE(siCur), siEurP=sumE(siPrev);
+  const soEur=soCur.reduce((a,r)=>a+r.EUR26,0), soEurP=soCur.reduce((a,r)=>a+r.EUR25,0);
+  const tiendas=new Set(siCur.map(r=>r.TIENDA)).size;
+  const wm=soCur.filter(r=>r.MARGEN!==null&&r.EUR26>0);
+  const avgM=wm.length?wm.reduce((a,r)=>a+r.MARGEN,0)/wm.length:0;
+  const dsi=db(siEur,siEurP), dso=db(soEur,soEurP);
 
-  document.getElementById('vd-k1').textContent=`${fmtK(tCur)}€`;
-  document.getElementById('vd-k1d').textContent=dt.txt+` vs YTD ${PREV_YR}`;
-  document.getElementById('vd-k1d').className='kpi-d '+dt.cls;
-  document.getElementById('vd-k2').textContent=`${fmtK(lmEur)}€`;
-  document.getElementById('vd-k2d').textContent=dlm.txt+` vs YTD ${PREV_YR}`;
-  document.getElementById('vd-k2d').className='kpi-d '+dlm.cls;
-  const clis=new Set(dCur.map(r=>r.PROV)).size;
-  document.getElementById('vd-k3').textContent=clis;
-  document.getElementById('vd-k3d').textContent='provincias activas';
+  document.getElementById('vd-k1').textContent=`${fmtK(siEur)}€`;
+  document.getElementById('vd-k1d').textContent=dsi.txt+` vs YTD ${PREV_YR}`;
+  document.getElementById('vd-k1d').className='kpi-d '+dsi.cls;
+  document.getElementById('vd-k2').textContent=`${fmtK(soEur)}€`;
+  document.getElementById('vd-k2d').textContent=dso.txt+` vs YTD 2025`;
+  document.getElementById('vd-k2d').className='kpi-d '+dso.cls;
+  document.getElementById('vd-k3').textContent=tiendas;
+  document.getElementById('vd-k3d').textContent='tiendas activas SI';
   document.getElementById('vd-k3d').className='kpi-d fl';
-  const pct=tCur?lmEur/tCur*100:0;
-  document.getElementById('vd-k4').textContent=`${pct.toFixed(1)}%`;
-  document.getElementById('vd-k4d').textContent='% venta en LM';
-  document.getElementById('vd-k4d').className='kpi-d fl';
+  document.getElementById('vd-k4').textContent=`${avgM.toFixed(1)}%`;
+  document.getElementById('vd-k4d').textContent='margen medio sell out';
+  document.getElementById('vd-k4d').className='kpi-d '+(avgM>0?'up':'dn');
 
-  const mensTotal=Array.from({length:12},(_,i)=>sumE(ALL.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES===i+1)));
-  const mensLM=Array.from({length:12},(_,i)=>sumE(SI.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES===i+1)));
-  const mensPrevTotal=Array.from({length:12},(_,i)=>sumE(ALL.filter(r=>r.CIAL===cial&&r.ANO===PREV_YR&&r.MES===i+1)));
+  // Mensual SI vs año anterior
+  const mensSI=Array.from({length:12},(_,i)=>sumE(SI.filter(r=>r.CIAL===cial&&r.ANO===CUR_YR&&r.MES===i+1)));
+  const mensSIPrev=Array.from({length:12},(_,i)=>sumE(SI.filter(r=>r.CIAL===cial&&r.ANO===PREV_YR&&r.MES===i+1)));
   lineC('cVendDetail',ML,[
-    {label:'Total '+CUR_YR,data:mensTotal,borderColor:'#FF6B00',backgroundColor:'rgba(255,107,0,0.1)',tension:.35,pointRadius:3,borderWidth:2.5},
-    {label:'LM '+CUR_YR,data:mensLM,borderColor:'#FF9A4D',backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:1.5,borderDash:[3,3]},
-    {label:'Total '+PREV_YR,data:mensPrevTotal,borderColor:'rgba(255,255,255,0.2)',backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:1,borderDash:[5,5]}
+    {label:`Sell In ${CUR_YR}`,data:mensSI,borderColor:'#FF6B00',backgroundColor:'rgba(255,107,0,0.1)',tension:.35,pointRadius:3,borderWidth:2.5},
+    {label:`Sell In ${PREV_YR}`,data:mensSIPrev,borderColor:'rgba(255,255,255,0.2)',backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:1.5,borderDash:[5,5]}
   ]);
+
+  // CCAA desde SI
   const caMap={},caPrev={};
-  dCur.forEach(r=>{caMap[r.CA]=(caMap[r.CA]||0)+r.EUR;});
-  dPrev.forEach(r=>{caPrev[r.CA]=(caPrev[r.CA]||0)+r.EUR;});
+  siCur.forEach(r=>{caMap[r.CA]=(caMap[r.CA]||0)+r.EUR;});
+  siPrev.forEach(r=>{caPrev[r.CA]=(caPrev[r.CA]||0)+r.EUR;});
   const cas=Object.entries(caMap).filter(([k])=>k!=='Otras').sort((a,b)=>b[1]-a[1]);
   barCH('cVendCA',cas.map(c=>c[0]),[
     {label:String(CUR_YR),data:cas.map(c=>c[1]),backgroundColor:'#FF6B00',borderRadius:2,borderSkipped:false},
     {label:String(PREV_YR),data:cas.map(([c])=>caPrev[c]||0),backgroundColor:'rgba(255,255,255,0.12)',borderRadius:2,borderSkipped:false}
   ],true);
+
+  // Mix familias SI
   const famMap={},famPrev={};
-  lmCur.forEach(r=>{famMap[r.FAM]=(famMap[r.FAM]||0)+r.EUR;});
-  lmPrev.forEach(r=>{famPrev[r.FAM]=(famPrev[r.FAM]||0)+r.EUR;});
+  siCur.forEach(r=>{famMap[r.FAM]=(famMap[r.FAM]||0)+r.EUR;});
+  siPrev.forEach(r=>{famPrev[r.FAM]=(famPrev[r.FAM]||0)+r.EUR;});
   const fams=Object.entries(famMap).sort((a,b)=>b[1]-a[1]);
   donutC('cVendFam',fams.map(f=>f[0]),fams.map(f=>f[1]),fams.map(f=>FAM_COLORS[f[0]]||'#888'));
+
+  // ── Ranking tiendas SELL IN ──────────────────────────────────────────
+  const tmSI={},tmSIP={};
+  siCur.forEach(r=>{tmSI[r.TIENDA]=(tmSI[r.TIENDA]||0)+r.EUR;});
+  siPrev.forEach(r=>{tmSIP[r.TIENDA]=(tmSIP[r.TIENDA]||0)+r.EUR;});
+  const topSI=Object.entries(tmSI).sort((a,b)=>b[1]-a[1]);
+  const mxSI=topSI[0]?.[1]||1;
+  document.getElementById('vd-si-body').innerHTML=topSI.map(([t,v],i)=>{
+    const dlt=db(v,tmSIP[t]||0);
+    return`<tr><td><span class="rn ${i<3?'top':''}">${i+1}</span></td>
+      <td>${t.replace('LEROY MERLIN - ','').replace(/^\d+\s*/,'')}<div class="mw"><div class="mb" style="width:${Math.round(v/mxSI*100)}%"></div></div></td>
+      <td class="r">${fmtK(v)}€</td><td class="r">${bh(dlt)}</td></tr>`;
+  }).join('');
+
+  // ── Ranking tiendas SELL OUT ─────────────────────────────────────────
+  const tmSO={},tmSOP={};
+  soCur.forEach(r=>{tmSO[r.TIENDA]=(tmSO[r.TIENDA]||0)+r.EUR26; tmSOP[r.TIENDA]=(tmSOP[r.TIENDA]||0)+r.EUR25;});
+  const topSO=Object.entries(tmSO).sort((a,b)=>b[1]-a[1]);
+  const mxSO=topSO[0]?.[1]||1;
+  document.getElementById('vd-so-body').innerHTML=topSO.map(([t,v],i)=>{
+    const dlt=db(v,tmSOP[t]||0);
+    return`<tr><td><span class="rn ${i<3?'top':''}">${i+1}</span></td>
+      <td>${t}<div class="mw"><div class="mb" style="width:${Math.round(v/mxSO*100)}%"></div></div></td>
+      <td class="r">${fmtK(v)}€</td><td class="r">${bh(dlt)}</td></tr>`;
+  }).join('');
 }
 
 
