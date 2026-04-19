@@ -824,8 +824,8 @@ function rStock(){
 // ── TIENDAS ───────────────────────────────────────────────────────────────
 let activeTienda=null;
 function rTiendas(){
-  // Get all tiendas with SO data filtered by CIAL
-  const d=filSO();
+  // Get all tiendas with SO data — filter by CIAL only (all families always shown)
+  const d=SO.filter(r=>activeCial==='all'||r.CIAL===activeCial);
   const tiendas=[...new Set(d.map(r=>r.TIENDA))].sort();
 
   // If no tienda selected yet, pick first
@@ -1023,6 +1023,7 @@ function render(){
   else if(activeTab==='familias') rFamilias();
   else if(activeTab==='margenes') rMargenes();
   else if(activeTab==='stock')    rStock();
+  else if(activeTab==='tiendas')    rTiendas();
   else if(activeTab==='vendedores') rVendedores();
 }
 
